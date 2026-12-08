@@ -141,6 +141,8 @@ if st.button("Telecharger le PDF complet"):
     pdf.cell(0,10,"Rapport Audit - Cabinet d'Audit Casa",ln=True,align="C")
     pdf.set_font("Arial","",11)
     pdf.cell(0,8,"Rapport complet - Parties I a VI",ln=True,align="C")
+    pdf.cell(0,8,"KADJA N'GUESSAN ADJOUA GRACE HERMIONE",ln=True,align="C")
+    pdf.cell(0,8,"Etudiante en Gestion financiere et Comptable a l'ESTC",ln=True,align="C")
     pdf.ln(5)
     pdf.set_font("Arial","B",14)
     pdf.cell(0,10,"PARTIE I : Import et Presentation",ln=True)
