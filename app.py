@@ -121,12 +121,10 @@ st.dataframe(df[df['alerte_IF'] == 1])
 
 # Matrice de confusion + Precision, Rappel, F1
 from sklearn.metrics import confusion_matrix, precision_score, recall_score, f1_score
-cm = confusion_matrix(df['fraude'], df['alerte_IF'])
-st.write("Matrice de confusion :")
-st.write(cm)
-st.write(f"Precision : {precision_score(df['fraude'], df['alerte_IF']):.2f}")
-st.write(f"Rappel : {recall_score(df['fraude'], df['alerte_IF']):.2f}")
-st.write(f"F1 : {f1_score(df['fraude'], df['alerte_IF']):.2f}")
+cm = confusion_matrix(df['est_irreguliere'], df['alerte_IF'])
+st.write(f"Precision : {precision_score(df['est_irreguliere'], df['alerte_IF']):.2f}")
+st.write(f"Rappel : {recall_score(df['est_irreguliere'], df['alerte_IF']):.2f}")
+st.write(f"F1 : {f1_score(df['est_irreguliere'], df['alerte_IF']):.2f}")
 
 # --- PARTIE V - COMPARAISON ---
 st.header("Partie V - Comparaison des 3 méthodes")
