@@ -54,26 +54,78 @@ df["decision_regles"]=df["score_regles"].apply(couleur)
 st.write(f"R1 signalées: {(df['R1_sans_piece']==1).sum()}, R2: {(df['R2_montant_eleve']==1).sum()}, R3: {(df['R3_weekend']==1).sum()}")
 st.dataframe(df[["id_depense","type_depense","montant_dh","nb_regles","score_regles","decision_regles"]])
 
-# --- PARTIE III - SCORE MAD ---
-st.header("Partie III - Score MAD |zMAD| > 3.5")
-def mad_score(g):
-    med=g.median(); mad=(g-med).abs().median()
-    if mad==0: mad=1
-    return 0.6745*(g-med)/mad
-df["zMAD"]=df.groupby("type_depense")["montant_dh"].transform(mad_score)
-df["alerte_MAD"]=(df["zMAD"].abs()>3.5).astype(int)
-st.write(f"Notes atypiques MAD: {df['alerte_MAD'].sum()}")
-st.bar_chart(df.groupby("type_depense")["zMAD"].mean())
+# ===== Partie III - Detection par Score MAD =====
+st.header("Partie III - Detection par Score MAD")
+st.write("Definition : MAD = Med(|x - Med(X)|)")
+st.write("Formule : zMAD = 0.6745 * (x - Med) / MAD")
+st.write("Regle : Si |zMAD| > 3.5, la note est atypique")
+st.write("Justification du seuil 3.5 : c'est le seuil classique en statistique robuste pour detecter les valeurs tres eloignees de la mediane.")
+st.write("Precaution : Si MAD = 0, on met MAD = 1 pour eviter la division par zero.")
 
-# --- PARTIE IV - ISOLATION FOREST ---
-st.header("Partie IV - Isolation Forest")
-df["ecart_profil"]=df["montant_dh"]/df["montant_moyen_employe"]
-df["sans_justif"]=(df["avec_piece"]==0).astype(int)
-X=df[["montant_dh","ecart_profil","est_weekend","sans_justif"]]
-model=IsolationForest(contamination=0.1, random_state=42)
-df["pred_IF"]=model.fit_predict(X)
-df["alerte_IF"]=(df["pred_IF"]==-1).astype(int)
-st.write(f"Alertes Isolation Forest: {df['alerte_IF'].sum()}")
+# Tableau Mediane + MAD par categorie
+st.subheader("Mediane et MAD par categorie")
+resultats_mad = []
+for cat in df['type_depense'].unique():
+    sous = df[df['type_depense'] == cat]
+    med = sous['montant_dh'].median()
+    mad = (sous['montant_dh'] - med).abs().median()
+    resultats_mad.append({"Categorie": cat, "Mediane (DH)": round(med, 2), "MAD": round(mad, 2), "Nombre de notes": len(sous)})
+st.dataframe(pd.DataFrame(resultats_mad))
+
+# Calcul zMAD
+def calculer_zmad(groupe):
+    med = groupe['montant_dh'].median()
+    mad = (groupe['montant_dh'] - med).abs().median()
+    if mad == 0:
+        mad = 1
+    return 0.6745 * (groupe['montant_dh'] - med) / mad
+
+df['zMAD'] = df.groupby('type_depense', group_keys=False).apply(calculer_zmad)
+df['alerte_MAD'] = (df['zMAD'].abs() > 3.5).astype(int)
+st.write(f"Nombre de notes atypiques avec MAD : {int(df['alerte_MAD'].sum())}")
+st.dataframe(df[df['alerte_MAD'] == 1])
+
+# Graphique MAD
+st.subheader("Graphique - Score MAD par note")
+fig, ax = plt.subplots()
+ax.scatter(range(len(df)), df['zMAD'], c=df['alerte_MAD'], cmap='coolwarm', alpha=0.7)
+ax.axhline(3.5, color='red', linestyle='--', label='Seuil +3.5')
+ax.axhline(-3.5, color='red', linestyle='--', label='Seuil -3.5')
+ax.set_xlabel("Numero de la note")
+ax.set_ylabel("zMAD")
+ax.legend()
+st.pyplot(fig)
+
+st.write("Comparaison avec les regles metier : MAD detecte les montants anormaux par categorie, les regles detectent les conditions (sans justificatif, week-end). Les deux se completent.")
+st.write("Forces du MAD : robuste, ne depend pas de la moyenne. Limites : ne regarde que le montant.")
+
+# ===== Partie IV - Detection par Isolation Forest =====
+st.header("Partie IV - Detection par Isolation Forest")
+st.write("Methode non supervisee : on n'utilise pas la colonne fraude pour entrainer")
+st.write("Variables : montant, ecart_profil, est_weekend, sans_justif")
+st.write("Parametres : contamination=0.1, random_state=42")
+
+df['ecart_profil'] = df['montant_dh'] / df['montant_moyen_employe']
+df['sans_justif'] = (~df['avec_piece']).astype(int)
+
+X = df[['montant_dh', 'ecart_profil', 'est_weekend', 'sans_justif']]
+
+modele = IsolationForest(contamination=0.1, random_state=42)
+df['pred_IF'] = modele.fit_predict(X)
+# fit_predict : 1 = normal, -1 = anomalie
+df['alerte_IF'] = (df['pred_IF'] == -1).astype(int)
+
+st.write(f"Nombre d'anomalies detectees : {int(df['alerte_IF'].sum())}")
+st.dataframe(df[df['alerte_IF'] == 1])
+
+# Matrice de confusion + Precision, Rappel, F1
+from sklearn.metrics import confusion_matrix, precision_score, recall_score, f1_score
+cm = confusion_matrix(df['fraude'], df['alerte_IF'])
+st.write("Matrice de confusion :")
+st.write(cm)
+st.write(f"Precision : {precision_score(df['fraude'], df['alerte_IF']):.2f}")
+st.write(f"Rappel : {recall_score(df['fraude'], df['alerte_IF']):.2f}")
+st.write(f"F1 : {f1_score(df['fraude'], df['alerte_IF']):.2f}")
 
 # --- PARTIE V - COMPARAISON ---
 st.header("Partie V - Comparaison des 3 méthodes")
@@ -106,8 +158,11 @@ if st.button("Demander au chatbot"):
 
 st.header("Recommandations")
 st.write("1. Intégrer ce système dans l'audit mensuel. 2. Exiger un justificatif pour chaque note > 500 DH. 3. Former les salariés sur les règles de remboursement.")
-st.write("Limites: Données fictives créées par nous, 200 notes seulement, modèle à valider sur de vraies données.")# --- PARTIE VI - BOUTON PDF ---
-st.header("Partie VI - Rapport PDF")
+st.write("1. Integrer ce systeme dans l'audit mensuel : analyse automatique chaque mois, alertes dans un tableau de bord pour l'auditeur.")
+st.write("2. Mesures pour reduire la fraude : justificatif obligatoire au-dela de 500 DH, double validation pour les montants eleves, formation des salaries.")
+st.write("3. Nouvelles variables a ajouter : heure de la depense, frequence du salarie, fournisseur, historique.")
+st.write("4. Validation humaine necessaire : une anomalie n'est pas une preuve de fraude, l'auditeur doit verifier les pieces et le contexte.")
+st.write("5. Limites : Donnees fictives creees par nous, 200 notes seulement, risque de fausses alertes, modele a valider sur de vraies donnees.")
 st.write("Clique pour télécharger le rapport de ton audit.")
 
 st.header("Partie VI - Rapport PDF Complet")
